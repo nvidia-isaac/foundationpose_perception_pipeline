@@ -1,6 +1,6 @@
 ---
 name: foundationpose-pipeline
-description: Adapt BOP datasets, run the FoundationPose perception pipeline with TAO depth, and evaluate or re-score pose results. Use for dataset runs and result comparisons; environment installation belongs to foundationpose-setup.
+description: Adapt BOP datasets, run the FoundationPose perception pipeline with native TensorRT depth and SAM3, and evaluate or re-score pose results. Use for dataset runs and result comparisons; environment installation belongs to foundationpose-setup.
 license: Apache-2.0
 metadata:
   author: "zwdoescode <zhengwang@nvidia.com>"
@@ -11,8 +11,9 @@ metadata:
 
 ## Purpose
 
-Run depth, SAM3 segmentation, and FoundationPose on BOP-format datasets using the TAO Deploy
-TensorRT depth engine. Adapt datasets, preserve run provenance, and interpret pose metrics.
+Run depth, SAM3 segmentation, and FoundationPose on BOP-format datasets using native TensorRT
+engines (FoundationStereo ONNX/plan and exported SAM3 ONNX/plans). Adapt datasets, preserve run
+provenance, and interpret pose metrics.
 For missing dependencies or engine construction, use `foundationpose-setup` if installed,
 or the product checkout's README Install and Verify sections.
 
@@ -25,10 +26,12 @@ A catalog install supplies instructions, not the product code, datasets, or weig
 was requested and no checkout exists, obtain it from the URL above and complete setup first.
 For advice or analysis of supplied artifacts, use those inputs without cloning or loading models.
 
-Execution requires the product's Python 3.12 venv, authorized SAM3 checkpoint access, the built
-FoundationPose library, an adapted dataset, a matching TAO engine with its sidecar, and sufficient
-GPU memory. Read the checkout's README Configuration and Dataset adaptation sections for
-profile paths; read ARCHITECTURE.md Outputs for the matching artifact schema.
+Execution requires the product's Python 3.12 venv, exported SAM3 ONNX/plans and BPE vocabulary
+(obtained via `tools/export_sam3_to_onnx.py` with authorized checkpoint access), the built
+FoundationPose library, an adapted dataset, a FoundationStereo ONNX export or matching compiled
+TensorRT plan with its sidecar, and sufficient GPU memory. Read the checkout's README Configuration
+and Dataset adaptation sections for profile paths; read ARCHITECTURE.md Outputs for the matching
+artifact schema.
 
 Set absolute paths before GPU work:
 
@@ -77,8 +80,9 @@ adapter is not supported automatically. On static-scene datasets the adapter emi
 per usable (source scene, base frame) pair and reports skipped frames with no rectifiable partner.
 Changing the baseline band changes the adapted data: rebuild GT caches and regenerate depth.
 
-Engine building uses `tools/build_tao_engine.py --shape-from-scene <adapted-scene>`; see the
-checkout's README Install section if the setup skill is unavailable. A raw BOP directory or raw
+Engine prebuilding uses `tools/build_stereo_engine.py --shape-from-scene <adapted-scene>` (or
+leave `depth.engine: null` to compile the conventional ONNX on first use into `engine_cache/`); see
+the checkout's README Install section if the setup skill is unavailable. A raw BOP directory or raw
 image dimensions do not establish the required rectified engine shape.
 
 ### 3. Validate inputs and prepare GT caches
@@ -88,9 +92,10 @@ image dimensions do not establish the required rectified engine shape.
   --config <profile> --dataset <dataset> --engine <engine-path>
 ```
 
-Expect `backend=tao`, `normalization=imagenet`, a fixed shape, a plausible valid fraction, and no
-`cropping N rows` warning. A stale sidecar, changed GPU/TensorRT/precision, changed max-width,
-or cropping requires rebuilding the engine and regenerating depth. Do not bypass these checks.
+Expect `backend=tensorrt`, `normalization=imagenet`, a fixed shape, a plausible valid fraction, and no
+`pixels cropped` warning. A stale sidecar triggers automatic rebuild in `engine_cache/`; changed
+GPU/TensorRT/precision, changed max-width, or cropping requires rebuilding named engines and
+regenerating depth. Do not bypass these checks.
 
 For scoring runs with pose GT, precompute the cache:
 
@@ -155,7 +160,7 @@ For an offline cutoff sweep, `tools/sweep_rerank_cutoff.py --config <profile> --
 ### 6. Verify provenance and interpret results
 
 Inspect `inference_config.json` for the engine and max-width, and each scene's
-`depth/<scene>/metadata.json` for `backend: tao`, `normalization: imagenet`, and `model_fixed_hw`.
+`depth/<scene>/metadata.json` for `backend: tensorrt`, `normalization: imagenet`, and `model_fixed_hw`.
 Inspect both before trusting cached depth. These establish execution provenance, not legal approval.
 
 Read `report.md`, `pose_summary.json` (`overall`, `by_visibility`, `by_object`), and
@@ -183,7 +188,7 @@ sequentially; inspect `run_status.jsonl` before interpreting aggregate `summary.
 
 ## Examples
 
-- "Adapt T-LESS and run one scene with the TAO depth engine."
+- "Adapt T-LESS and run one scene with the TensorRT depth engine."
 - "Re-score this finished FoundationPose run at cutoff 4.5 and preserve the old report."
 - "Compare these pose summaries; did the 5 mm success rate improve at the same coverage?"
 
@@ -191,7 +196,9 @@ sequentially; inspect `run_status.jsonl` before interpreting aggregate `summary.
 
 A smoke check demonstrates backend operation, not pose accuracy. Accuracy requires a real
 representative dataset and a retained baseline. Never report an unavailable metric as zero.
-`invalid resource handle` points to pycuda context boundaries around TAO calls. Plausible depth
+`Unable to open library: libnvinfer_vc_plugin.so.10` during box-decoder compilation means the venv
+is missing the declared `tensorrt-lean-cu13-libs` dependency (for `ai.onnx::RoiAlign`); re-run
+`uv sync --inexact`. Plausible depth
 at roughly twice the expected scale calls for checking input normalization and calibration.
 Report the command, dataset/profile, output paths, model provenance, completion status,
 headline metrics with matched counts, and any unverified steps.

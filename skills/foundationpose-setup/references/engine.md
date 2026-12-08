@@ -1,9 +1,9 @@
 # FoundationStereo engine construction
 
-Use the TAO `deployable_*` ONNX from the
+Use the `deployable_*` ONNX export from the
 [Hugging Face model page](https://huggingface.co/nvidia/c-foundationstereo-s).
 Its model-page terms apply separately from the pipeline's code license. No FoundationStereo
-source checkout or second Python environment is used.
+source checkout, `nvidia-tao-deploy`, `pycuda`, or second Python environment is used.
 
 ## Obtain the export
 
@@ -29,7 +29,7 @@ the TensorRT input dimensions.
 Use the dataset profile's split (shipped profiles use `test`):
 
 ```bash
-./.venv/bin/python tools/build_tao_engine.py \
+./.venv/bin/python tools/build_stereo_engine.py \
   --config <profile> \
   --onnx <actual-downloaded-onnx> \
   --shape-from-scene <dataset-root>/<dataset>/<split>/<scene> \
@@ -37,15 +37,17 @@ Use the dataset profile's split (shipped profiles use `test`):
   --precision fp32
 ```
 
-FP32 and a static min=opt=max profile are the defaults. Keep them for accuracy comparisons.
-TAO allocates at the profile's maximum shape; a broad dynamic engine wastes GPU memory. For a
-dynamic ONNX, if data has not arrived, defer the shape-dependent build. A user-requested
-provisional engine must be labelled provisional and rebuilt from an adapted scene before
-accuracy evaluation.
+FP32 (with TF32 enabled) and a static min=opt=max profile are the defaults. Keep them for accuracy
+comparisons. TensorRT allocates scratch at the profile's maximum shape; a broad dynamic engine
+wastes GPU memory. Leaving `depth.engine: null` compiles the conventional ONNX on first use into
+`engine_cache/`. For a dynamic ONNX, if data has not arrived, defer the shape-dependent build. A
+user-requested provisional engine must be labelled provisional and rebuilt from an adapted scene
+before accuracy evaluation.
 
-Record the generated filename and its JSON sidecar. The engine depends on GPU architecture,
-TensorRT version, precision, input shape, and source ONNX hash. Rebuild when these change;
-never commit engines or bypass stale-sidecar checks just to get a run to start.
+Record the generated `engine_cache/<stem>__<fingerprint>.plan` filename and its `.plan.json`
+sidecar. The cache key depends on GPU architecture, TensorRT version, precision, TF32, workspace,
+and input profile, and the sidecar tracks the source ONNX and external weight digest (stale cached
+plans warn and rebuild automatically). Never commit plans.
 
 Edit the dataset profile's existing commented engine entry, resolving relative paths from that
 profile's directory:
@@ -53,7 +55,7 @@ profile's directory:
 ```yaml
 overrides:
   depth:
-    engine: ../../models/<generated-engine>.engine
+    engine: ../../models/engine_cache/<stem>__<fingerprint>.plan
 ```
 
 Keep this machine-specific setting local. `depth.engine` is deliberately unset in shipped
@@ -61,7 +63,7 @@ profiles. The runtime model path selects the backend; `--depth-backend commercia
 expected path and is not a model selector or proof of license approval.
 
 Run `tools/verify_foundationstereo.py` and `test/check_engine_depth_smoke.py` as in SKILL.md.
-Require `backend=tao`, `normalization=imagenet`, and no cropping warning. Static engines can
+Require `backend=tensorrt`, `normalization=imagenet`, and no cropping warning. Static engines can
 rescale and crop instead of failing on mismatched dimensions, so changing
 `foundation_stereo_max_width` requires rebuilding the engine from the dynamic ONNX for that
 width and regenerating cached depth. A fixed ONNX cannot change dimensions; investigate

@@ -4,7 +4,7 @@
 """Standalone smoke test that the depth engine is built, loadable, and predicts sane disparity.
 
 The third of the install checks, beside `verify_sam3.py` and `verify_foundationpose.py`, and it
-covers the one component the other two do not: the TensorRT engine and the whole TAO Deploy stack
+covers the one component the other two do not: the TensorRT engine and the native CUDA Runtime bindings
 underneath it. **Needs no dataset** -- which is the point, because an engine is built long before
 any capture is on the machine, and "did the build work" should be answerable on its own.
 
@@ -15,10 +15,7 @@ That makes this a numerical check rather than a "tensors came back" check.
 
 What it exercises, all of which fail separately in practice:
 
-- `nvidia-tao-deploy` and `pycuda` are installed and importable;
-- pycuda's CUDA context can be created and entered (`tao_context`) -- the failure that produced
-  `invalid resource handle` when it was got wrong;
-- the engine file deserializes under *this* TensorRT, on *this* GPU, and its sidecar matches;
+- TensorRT and CUDA Runtime bindings are installed and can load the engine;
 - TensorRT executes it and returns disparity of the expected shape and magnitude.
 
 What it does NOT catch, stated rather than implied: an input-normalisation mistake. A clean,
@@ -43,7 +40,11 @@ import numpy as np
 PIPELINE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PIPELINE_DIR / "src"))
 
-from foundationpose_perception_pipeline.config import add_config_argument, settings_from_argv  # noqa: E402
+from foundationpose_perception_pipeline.config import (  # noqa: E402
+    add_config_argument,
+    parse_cuda_device_id,
+    settings_from_argv,
+)
 
 # Tolerance on the recovered shift. A working engine lands well inside a pixel; 2 px is
 # deliberately loose, because a fixed-shape engine resamples the pair to its own input size and
@@ -96,6 +97,8 @@ def parse_args() -> argparse.Namespace:
         default=settings.depth.engine,
         help="TensorRT engine to verify. Defaults to depth.engine from the config profile.",
     )
+    parser.add_argument("--models-dir", type=Path, default=settings.models_dir)
+    parser.add_argument("--device", default="cuda", help="CUDA device ('cuda' or 'cuda:<id>').")
     parser.add_argument("--shift-px", type=int, default=24, help="Ground-truth disparity of the synthetic pair.")
     return parser.parse_args()
 
@@ -105,22 +108,24 @@ def main() -> None:
     args = parse_args()
     if args.engine is None:
         raise SystemExit(
-            "No engine to verify. Build one with tools/build_tao_engine.py, then pass --engine "
+            "No engine to verify. Build one with tools/build_stereo_engine.py, then pass --engine "
             "or set depth.engine in the config profile."
         )
     engine_path = Path(args.engine).expanduser()
     if not engine_path.exists():
         raise SystemExit(
             f"Engine not found: {engine_path}. Engines are machine-specific and are not "
-            "committed; build one with tools/build_tao_engine.py."
+            "committed; build one with tools/build_stereo_engine.py."
         )
 
-    # Imported here, not at module scope: `pycuda.autoinit` takes a CUDA context merely by being
-    # imported, and this script should fail with a clear message about a missing engine before
-    # touching the GPU at all.
-    from foundationpose_perception_pipeline.inference.stereo.tao import load_engine, release_engines
+    # Load only after validating the requested path.
+    from foundationpose_perception_pipeline.inference.stereo import load_engine, release_engines
 
-    engine = load_engine(str(engine_path.resolve()))
+    engine = load_engine(
+        str(engine_path.resolve()),
+        device_id=parse_cuda_device_id(args.device),
+        models_dir=args.models_dir,
+    )
     height, width = engine.fixed_hw or (DEFAULT_HEIGHT, DEFAULT_WIDTH)
     print(f"engine     : {engine_path.name}")
     print(f"input shape: {width}x{height} ({'fixed' if engine.fixed_hw else 'dynamic profile'})")

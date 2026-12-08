@@ -36,6 +36,7 @@ sys.path.insert(0, str(PIPELINE_DIR / "src"))
 
 from foundationpose_perception_pipeline.config import (  # noqa: E402
     add_config_argument,
+    parse_cuda_device_id,
     settings_from_argv,
 )
 
@@ -59,15 +60,17 @@ def parse_args() -> argparse.Namespace:
         "--engine",
         type=Path,
         default=settings.depth.engine,
-        help="TensorRT engine to check. Selects the TAO Deploy backend, which runs in THIS "
+        help="TensorRT engine to check. Selects the native TensorRT backend, which runs in THIS "
              "interpreter and this process -- no subprocess and no second environment. "
              "Defaults to depth.engine from the config profile.",
     )
+    parser.add_argument("--models-dir", type=Path, default=settings.models_dir)
+    parser.add_argument("--device", default="cuda", help="CUDA device ('cuda' or 'cuda:<id>').")
     return parser.parse_args()
 
 
 def check_engine(args) -> tuple[dict, np.ndarray]:
-    """Run one scene through the TAO Deploy backend, in this process.
+    """Run one scene through the native TensorRT backend, in this process.
 
     No subprocess and no second interpreter: that is the whole point of this backend, so the
     check exercises it the way the pipeline does rather than through a CLI.
@@ -82,17 +85,21 @@ def check_engine(args) -> tuple[dict, np.ndarray]:
         )
     if not Path(args.engine).exists():
         raise SystemExit(
-            f"Engine not found: {args.engine}. Build one with tools/build_tao_engine.py -- "
+            f"Engine not found: {args.engine}. Build one with tools/build_stereo_engine.py -- "
             "engines are machine-specific and are not committed."
         )
 
     print(f"dataset    : {args.dataset}/{args.scene:06d}")
     print(f"model      : {Path(args.engine).name}")
-    print("interpreter: this one (TAO Deploy runs in-process)")
+    print("interpreter: this one (native TensorRT runs in-process)")
 
     result = scene_depth(
         scene_dir,
-        engine=load_engine(str(Path(args.engine).expanduser().resolve())),
+        engine=load_engine(
+            str(Path(args.engine).expanduser().resolve()),
+            device_id=parse_cuda_device_id(args.device),
+            models_dir=args.models_dir,
+        ),
         max_width=args.max_width,
     )
     return result.metadata, result.depth_m
@@ -108,7 +115,7 @@ def main() -> None:
         )
     if args.engine is not None:
         metadata, depth = check_engine(args)
-        report_depth_result(metadata, depth, "tao", "imagenet")
+        report_depth_result(metadata, depth, "tensorrt", "imagenet")
         return
     raise SystemExit(
         "No engine. Pass --engine <path>.engine, or set depth.engine in the config profile."
