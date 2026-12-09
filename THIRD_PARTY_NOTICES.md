@@ -61,6 +61,68 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### OpenAI CLIP and OpenCLIP
+
+- **Projects:**
+  - <https://github.com/openai/CLIP> (`clip/simple_tokenizer.py`)
+  - <https://github.com/mlfoundations/open_clip> (`src/open_clip/tokenizer.py`)
+- **License:** MIT License (`MIT`)
+- **Copyright:**
+  - Copyright (c) 2021 OpenAI
+  - Copyright (c) 2012-2021 Gabriel Ilharco, Mitchell Wortsman, Nicholas Carlini, Rohan Taori, Achal Dave, Vaishaal Shankar, John Miller, Hongseok Namkoong, Hannaneh Hajishirzi, Ali Farhadi, Ludwig Schmidt
+- **Used in:**
+  - `src/foundationpose_perception_pipeline/inference/sam3/tokenizer.py` — byte-level BPE tokenizer adapted from OpenAI CLIP's `SimpleTokenizer` and OpenCLIP's `_clean_lower` helper to return NumPy arrays without PyTorch (matching SAM3's text encoder tokenization).
+
+```
+MIT License
+
+Copyright (c) 2021 OpenAI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+```
+Copyright (c) 2012-2021 Gabriel Ilharco, Mitchell Wortsman,
+Nicholas Carlini, Rohan Taori, Achal Dave, Vaishaal Shankar,
+John Miller, Hongseok Namkoong, Hannaneh Hajishirzi, Ali Farhadi,
+Ludwig Schmidt
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
 ---
 
 ## 2. Runtime dependencies
@@ -81,24 +143,25 @@ or from PyTorch's own index. They are not redistributed with this code.
 | einops | MIT | Alex Rogozhnikov | <https://github.com/arogozhnikov/einops> |
 | pycocotools | BSD-2-Clause | Piotr Dollar and Tsung-Yi Lin | <https://github.com/ppwwyyxx/cocoapi> |
 | psutil | BSD-3-Clause | Giampaolo Rodola; Jay Loden; Dave Daeschler | <https://github.com/giampaolo/psutil> |
-| omegaconf | BSD-3-Clause | Omry Yadan | <https://github.com/omry/omegaconf> |
-| matplotlib | Matplotlib License (PSF-derived) | Matplotlib Development Team; John D. Hunter | <https://github.com/matplotlib/matplotlib> |
+| regex | [Apache-2.0 additions; inherited Python license terms](https://github.com/mrabarnett/mrab-regex/blob/hg/LICENSE.txt) | regex contributors; inherited CPython/Secret Labs notices | <https://github.com/mrabarnett/mrab-regex> |
+| ftfy | Apache-2.0 | Robyn Speer | <https://github.com/rspeer/python-ftfy> |
 | setuptools | MIT | Jason R. Coombs and the Setuptools contributors | <https://github.com/pypa/setuptools> |
+| cuda-bindings | License terms supplied with the installed NVIDIA CUDA Python distribution | NVIDIA Corporation | <https://github.com/NVIDIA/cuda-python> |
+| tensorrt-cu13 | NVIDIA TensorRT license terms, supplied with the package | NVIDIA Corporation | <https://developer.nvidia.com/tensorrt> |
+| tensorrt-lean-cu13-libs | NVIDIA TensorRT license terms, supplied with the package | NVIDIA Corporation | <https://developer.nvidia.com/tensorrt> |
+| nvidia-cuda-runtime | NVIDIA CUDA Toolkit EULA | NVIDIA Corporation | <https://docs.nvidia.com/cuda/eula/> |
 
 ---
 
 ## 3. Optional and separately installed dependencies
 
-Not installed by a default `uv sync`. See [README.md](README.md) for how each is obtained.
+Not installed by a default `uv sync`. See [README.md](README.md) for installation.
 
 | Component | License | Project |
 |---|---|---|
 | markdown | BSD-3-Clause | <https://github.com/Python-Markdown/markdown> |
+| onnx | Apache-2.0 | <https://github.com/onnx/onnx> |
 | ruff | MIT | <https://github.com/astral-sh/ruff> |
-| pycuda | MIT | <https://github.com/inducer/pycuda> |
-| nvidia-tao-deploy | Apache-2.0 | <https://github.com/NVIDIA-TAO/tao-deploy> |
-| tensorrt-cu13 | NVIDIA TensorRT license terms, supplied with the package | <https://developer.nvidia.com/tensorrt> |
-| nvidia-cuda-runtime | NVIDIA CUDA Toolkit EULA | <https://docs.nvidia.com/cuda/eula/> |
 
 ---
 
@@ -113,7 +176,13 @@ Apache-2.0 license. Code and weights are licensed separately for every one of th
 | SAM3 | `LicenseRef-Meta-SAM` (Meta's SAM License, not OSI-approved) | same license; the checkpoint is gated — request access at <https://huggingface.co/facebook/sam3> |
 | FoundationStereo (TAO `deployable_*`) | executed as a TensorRT engine; no source is imported | separate Hugging Face artifact — the [model page](https://huggingface.co/nvidia/c-foundationstereo-s)'s terms |
 
-Section 8 of [README.md](README.md) covers this category in full.
+No upstream SAM3 source code is copied or vendored in this repository: `tools/export_sam3_to_onnx.py`
+invokes the user's separately installed `sam3` checkout with scoped zero-length tracing wrappers.
+Runtime uses the exported ONNX graphs (or compiled TensorRT plans) and the copied BPE vocabulary
+(`bpe_simple_vocab_16e6.txt.gz`), none of which are redistributed in this repository.
+Exporting or compiling model artifacts does not replace their upstream terms — this repository's
+Apache-2.0 license does not cover exported SAM3 ONNX files, TensorRT plans, or the copied
+vocabulary. Section 8 of [README.md](README.md) covers these artifacts.
 
 Use of this pipeline may rely on third party components or models that you must download
 separately. Those components or models are subject to the applicable open source licenses or other
@@ -127,5 +196,5 @@ rights.
 - This file lists only **direct** dependencies. Transitive dependencies installed by `pip`/`uv`
   carry their own license metadata in their respective distributions and are not re-listed here.
 - Several components bundle third-party code inside their own distributions — `torch`, `scipy`,
-  `matplotlib` and `opencv-python` among them. Consult each project's own notice files for the
+  and `opencv-python` among them. Consult each project's own notice files for the
   components it embeds.

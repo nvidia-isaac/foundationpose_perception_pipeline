@@ -43,6 +43,7 @@ DEFAULTS_PATH = CONFIG_DIR / "defaults.yaml"
 # Not a profile -- it is the annotated template users copy, and it has placeholder paths.
 TEMPLATE_PROFILE_NAME = "example_bop"
 CONFIG_ENV_VAR = "PERCEPTION_PIPELINE_CONFIG"
+MODELS_DIR_ENV_VAR = "PERCEPTION_PIPELINE_MODELS_DIR"
 
 
 class ConfigError(RuntimeError):
@@ -73,6 +74,36 @@ def foundationpose_root_missing_message() -> str:
         "FoundationPose checkout not found. Set FOUNDATIONPOSE_ROOT to your checkout, or pass "
         "--foundationpose-root. See the FoundationPose section of README.md."
     )
+
+
+def models_dir_default() -> Path:
+    """Resolve the default model directory without inspecting ``sys.argv``.
+
+    Uses ``$PERCEPTION_PIPELINE_MODELS_DIR`` if set, otherwise ``models_dir`` from
+    ``config/defaults.yaml``. Entry points that load a dataset profile should resolve
+    ``settings.models_dir`` once and pass it explicitly to library code.
+    """
+    return _models_dir(_read_yaml(DEFAULTS_PATH), {}, DEFAULTS_PATH)
+
+
+def _models_dir(defaults: dict, overrides: dict, profile_path: Path) -> Path:
+    value = os.environ.get(MODELS_DIR_ENV_VAR)
+    if value:
+        return Path(value).expanduser().resolve()
+    value = overrides.get("models_dir", defaults["models_dir"])
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigError(f"{profile_path}: models_dir must be a non-empty path")
+    base = profile_path.parent if "models_dir" in overrides else DEFAULTS_PATH.parent
+    return _resolve_path(value, base)
+
+
+def parse_cuda_device_id(device: str) -> int:
+    """Parse ``'cuda'`` or ``'cuda:<index>'`` into an integer GPU device index."""
+    if device == "cuda":
+        return 0
+    if device.startswith("cuda:") and device[5:].isdigit():
+        return int(device[5:])
+    raise ValueError(f"Expected 'cuda' or 'cuda:<device_id>', got {device!r}")
 
 
 def help_requested(argv: list[str] | None = None) -> bool:
@@ -187,6 +218,13 @@ class DepthSettings:
     """FoundationStereo depth generation: which engine, and how the pair is preprocessed."""
 
     foundation_stereo_max_width: int
+    foundation_stereo_fixed_height: int | None
+    """Fixed rectified height for a static-height stereo plan, or None to follow the pair.
+
+    Pairs with `foundation_stereo_max_width`: a static plan is built for one HxW, so the two are
+    set together or not at all.
+    """
+
     min_working_distance_m: float | None
     """Nearest surface the scene is expected to contain, in metres.
 
@@ -217,11 +255,10 @@ class DepthSettings:
     """
 
     engine: Path | None
-    """TensorRT engine the depth stage runs, through TAO Deploy, in this process.
+    """TensorRT engine the depth stage runs, through TensorRT, in this process.
 
-    None means no engine is configured, and every run then needs `--foundation-stereo-model`.
-    Build one with `tools/build_tao_engine.py`; an engine is machine-specific, which is why this
-    is a path in a profile rather than a name.
+    Accepts an ONNX source (compiled on demand) or a precompiled engine path.
+    None uses the conventional stereo model under ``models_dir``, with plans in ``engine_cache/``.
     """
 
 
@@ -232,6 +269,10 @@ class ValidationSettings:
     tolerance_mm: float
     min_within_5mm: float
     cutoffs: list[float]
+
+
+DEFAULT_SAM3_RESOLUTION: int = 1008
+"""Square input the SAM3 graphs are exported at. Fixed by the export, not a tunable."""
 
 
 @dataclass(frozen=True)
@@ -246,6 +287,7 @@ class Settings:
     ground_truth: GroundTruthSettings
     depth: DepthSettings
     validation: ValidationSettings
+    models_dir: Path
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:
@@ -368,8 +410,15 @@ def _reject_unknown_overrides(overrides: dict[str, Any], defaults: dict[str, Any
             )
         if not isinstance(values, dict) or not isinstance(defaults[section], dict):
             continue
-        for key in values:
+        for key, val in values.items():
             if key in defaults[section]:
+                if isinstance(val, dict) and isinstance(defaults[section][key], dict):
+                    for subkey in val:
+                        if subkey not in defaults[section][key]:
+                            raise ConfigError(
+                                f"{profile_path}: `overrides: {section}: {key}:` has no key {subkey!r}. "
+                                f"Keys of {section}.{key}: {', '.join(sorted(defaults[section][key]))}."
+                            )
                 continue
             elsewhere = sorted(
                 other for other, block in defaults.items()
@@ -422,6 +471,10 @@ def _algorithm_settings(
         )
         depth = DepthSettings(
             foundation_stereo_max_width=int(merged["depth"]["foundation_stereo_max_width"]),
+            foundation_stereo_fixed_height=(
+                int(merged["depth"]["foundation_stereo_fixed_height"])
+                if merged["depth"].get("foundation_stereo_fixed_height") is not None else None
+            ),
             # Resolved against the config file's directory like every other path in a profile,
             # so a profile can point at an engine built for its own rectified size.
             engine=(
@@ -503,6 +556,7 @@ def load_settings(config: str | Path | None = None, dataset: str | None = None) 
     )
     return Settings(
         dataset=dataset_profile,
+        models_dir=_models_dir(defaults, overrides, profile_path),
         detection=detection,
         rerank=rerank,
         refinement=refinement,
@@ -543,6 +597,7 @@ def defaults_only_settings() -> Settings:
             output_root=CONFIG_DIR / "../output",
             batch_subdir="batch_run",
         ),
+        models_dir=_models_dir(defaults, {}, DEFAULTS_PATH),
         detection=detection,
         rerank=rerank,
         refinement=refinement,

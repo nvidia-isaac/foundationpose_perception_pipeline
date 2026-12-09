@@ -94,16 +94,22 @@ def provide_predicted_depth(
     scene_dir: Path,
     depth_dir: Path,
     args: Any,
+    models_dir: Path | str | None = None,
     **_ignored: Any,
 ) -> np.ndarray:
     """Predict depth from the scene's stereo pair, through the resolved depth backend."""
+    from foundationpose_perception_pipeline.config import parse_cuda_device_id
     from foundationpose_perception_pipeline.inference.depth import backend_options, generate_scene_depth
 
+    device = getattr(args, "device", "cuda")
     generate_scene_depth(
         scene_dir=scene_dir,
         depth_dir=depth_dir,
         max_width=args.foundation_stereo_max_width,
+        fixed_height=args.foundation_stereo_fixed_height,
         model=args.foundation_stereo_model,
+        device_id=parse_cuda_device_id(device),
+        models_dir=models_dir,
         overwrite=args.overwrite_depth,
         backend=getattr(args, "depth_backend", "auto"),
         min_working_distance_m=args.min_working_distance_m,

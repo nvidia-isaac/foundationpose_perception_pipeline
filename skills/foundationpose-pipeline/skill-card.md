@@ -1,5 +1,5 @@
 ## Description: <br>
-Adapt BOP datasets, run the FoundationPose perception pipeline with TAO depth, and evaluate or re-score pose results. <br>
+Adapt BOP datasets, run the FoundationPose perception pipeline with native TensorRT depth and SAM3, and evaluate or re-score pose results. <br>
 
 This skill is ready for commercial/non-commercial use. <br>
 
@@ -9,7 +9,7 @@ NVIDIA <br>
 ### License/Terms of Use: <br>
 Apache 2.0 <br>
 ## Use Case: <br>
-Developers and engineers who run depth, segmentation, and FoundationPose on BOP-format datasets using the TAO Deploy TensorRT depth engine, and who need to adapt datasets, preserve run provenance, and interpret pose metrics. <br>
+Developers and engineers who run depth, segmentation, and FoundationPose on BOP-format datasets using native TensorRT engines, and who need to adapt datasets, preserve run provenance, and interpret pose metrics. <br>
 
 ### Deployment Geography for Use: <br>
 Global <br>

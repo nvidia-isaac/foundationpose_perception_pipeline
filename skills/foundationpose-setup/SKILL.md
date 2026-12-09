@@ -1,6 +1,6 @@
 ---
 name: foundationpose-setup
-description: Install or repair the FoundationPose perception pipeline and build its FoundationStereo TensorRT engines. Use for SAM3/TAO dependency conflicts, CUDA library failures, and depth-engine shape or precision decisions.
+description: Install or repair the FoundationPose perception pipeline, export SAM3 ONNX graphs, and build TensorRT engines. Use for SAM3/TensorRT dependency conflicts, CUDA library failures, and depth-engine shape or precision decisions.
 license: Apache-2.0
 metadata:
   author: "zwdoescode <zhengwang@nvidia.com>"
@@ -20,14 +20,15 @@ belong here; dataset adaptation, inference, and pose evaluation belong to
 
 Work from the product checkout, not the installed skill directory. Find the user's checkout by
 checking for `pyproject.toml` (project `foundationpose-perception-pipeline`),
-`tools/build_tao_engine.py`, and `config/defaults.yaml`. If absent and setup was requested, clone
+`tools/build_stereo_engine.py`, and `config/defaults.yaml`. If absent and setup was requested, clone
 the product URL above into the user's workspace and enter it. For advice-only requests, use the
 supplied diagnostics without cloning or installing anything. Commands below use paths relative
 to the product root; `references/` links are relative to this skill.
 
 Read the checkout's `README.md` Requirements and Install sections for the matching revision.
 The supported stack requires Linux x86_64, glibc >= 2.38, GLIBCXX_3.4.31, NVIDIA driver >= 580,
-a CUDA toolkit >= 12.8 with `nvcc`, Python 3.12, uv, Git, Docker with GPU access, wget, and unzip.
+Python 3.12, uv, Git, Docker with GPU access (for building FoundationPose), wget, and unzip. No
+host CUDA toolkit / `nvcc` is needed now that `nvidia-tao-deploy` and `pycuda` are removed.
 Start GPU sizing at 24 GB and measure the densest scene; 32 GB was tested. Budget depth-cache
 disk as roughly `width * height * 4 * 3` bytes per scene, plus predictions and models.
 
@@ -36,16 +37,19 @@ the product checkout. `models/` contains the deployable ONNX and engine, not Fou
 
 ## Instructions
 
-1. **Preflight before installing.** Check glibc, GLIBCXX, driver, `nvcc`, tools, and Docker GPU
+1. **Preflight before installing.** Check glibc, GLIBCXX, driver, tools, and Docker GPU
    access. An Ubuntu 22.04 host with glibc 2.35 cannot load the shipped FoundationPose library;
    report the unsupported runtime and stop setup there. Do not replace system libc or try to
    solve this with `LD_LIBRARY_PATH`. See [installation](references/installation.md#preflight).
 2. **Install into the product's Python 3.12 venv.** Follow
-   [installation](references/installation.md#pipeline-and-sam3) for uv, SAM3, the FoundationPose
-   build, and TAO Deploy. On a fresh venv use `uv sync --extra foundationpose`; on an existing
-   venv use `uv sync --inexact --extra foundationpose` to preserve out-of-band packages.
-3. **Verify checkpoint access.** SAM3 is gated at Hugging Face; an existing authorized token
-   or usable cached checkpoint is sufficient. Request user action only if access is missing.
+   [installation](references/installation.md#pipeline-and-sam3) for uv, optional export-only SAM3,
+   and the FoundationPose build. On a fresh venv use `uv sync` (`tensorrt-cu13`, `nvidia-cuda-runtime`,
+   and `cuda-bindings` are core dependencies); on an existing venv use `uv sync --inexact` to
+   preserve out-of-band packages (editable `sam3` for export, `tensorrt-lean-cu13-libs` for box
+   decoder plugin).
+3. **Verify checkpoint access and export SAM3.** SAM3 (`96914d2`) is needed only for ONNX export;
+   its checkpoint is gated at Hugging Face. Export the four ONNX graphs and `bpe_simple_vocab_16e6.txt.gz`
+   with `tools/export_sam3_to_onnx.py` on a CUDA GPU. Request user action only if access is missing.
    FoundationPose and the documented FoundationStereo export are public Hugging Face downloads;
    credential hunting is not the first response to a network failure.
 4. **Prepare the depth engine.** Read [engine construction](references/engine.md). Use the
@@ -68,7 +72,7 @@ the product checkout. `models/` contains the deployable ONNX and engine, not Fou
    ```
 
    The first three verify components; the last also needs an adapted dataset. Expect
-   `backend=tao`, `normalization=imagenet`, the intended fixed shape, and no `cropping N rows`
+   `backend=tensorrt`, `normalization=imagenet`, the intended fixed shape, and no `pixels cropped`
    warning. An unloaded or unavailable engine is an incomplete verification, not a pass.
 
 ## Troubleshooting
@@ -78,15 +82,14 @@ the product checkout. `models/` contains the deployable ONNX and engine, not Fou
 | `GLIBC_2.38 not found` | Use a supported OS/runtime; a venv or library search path cannot upgrade host libc. |
 | `libcudart.so.13` missing | Check the product venv runtime wheels and absolute library paths before retrying pose. |
 | SAM3 breaks after sync | Use `--inexact`; confirm numpy 1.26.x and reinstall the sibling SAM3 package if pruned. |
-| pycuda build cannot find `cuda.h` | Check the CUDA toolkit, `nvcc` on PATH, or `CUDA_ROOT`. |
-| TAO import or dependency conflict | Use TAO Deploy 7.1.0 with `--no-deps`; sync declared dependencies with `--inexact`. |
-| Engine sidecar mismatch or cropping | Rebuild for this GPU, TensorRT version, precision, and adapted scene shape. |
+| `libnvinfer_vc_plugin.so.10` missing on box-decoder build | Needed for `ai.onnx::RoiAlign`; it ships in the declared `tensorrt-lean-cu13-libs` dependency, so the venv is out of sync with `uv.lock`. Re-run `uv sync --inexact`. |
+| Engine sidecar mismatch or cropping | Cached plans rebuild automatically on ONNX change; rebuild named engines for this GPU, TensorRT version, precision, and adapted scene shape. |
 
 ## Examples
 
 - "Install the FoundationPose perception pipeline on this Ubuntu 24.04 GPU machine."
 - "The pipeline cannot load libcudart.so.13 after I moved the checkout."
-- "Build the TAO depth engine for my adapted T-LESS scenes."
+- "Build the TensorRT depth engine for my adapted T-LESS scenes."
 
 ## Limitations and completion
 

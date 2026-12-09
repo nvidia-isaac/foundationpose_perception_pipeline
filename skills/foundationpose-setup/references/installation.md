@@ -9,7 +9,6 @@ Commands run from the product checkout identified in SKILL.md. Consult that chec
 ldd --version | head -1
 strings /usr/lib/x86_64-linux-gnu/libstdc++.so.6 | grep GLIBCXX_3.4.31
 nvidia-smi
-nvcc --version
 uv --version
 docker --version
 git --version
@@ -19,8 +18,8 @@ docker run --rm --gpus=all ubuntu:24.04 nvidia-smi
 
 Require glibc >= 2.38 and GLIBCXX_3.4.31 before the expensive build; Ubuntu 24.04 meets this
 floor. A successful Docker build does not prove the resulting library can load on the host.
-Require driver >= 580 and the CUDA toolkit >= 12.8. The toolkit supplies headers and link
-libraries for pycuda's source build; pip runtime wheels alone are insufficient.
+Require driver >= 580. No host CUDA toolkit / `nvcc` is required because `nvidia-tao-deploy` and
+`pycuda` are no longer used; TensorRT and CUDA 13 runtime wheels install via `uv sync`.
 
 If GPU access fails, check the
 [NVIDIA Container Toolkit installation guide](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
@@ -42,19 +41,20 @@ For a new environment:
 
 ```bash
 uv venv --python 3.12
-uv sync --extra foundationpose
+uv sync
 ```
 
-For an existing environment, preserve out-of-band SAM3, TAO Deploy, and pycuda:
+For an existing environment, preserve the out-of-band SAM3 checkout (export-only):
 
 ```bash
-uv sync --inexact --extra foundationpose
+uv sync --inexact
 ```
 
-Reuse an existing sibling SAM3 checkout; otherwise:
+Reuse an existing sibling SAM3 checkout (needed only for ONNX export, not inference); otherwise:
 
 ```bash
 git clone https://github.com/facebookresearch/sam3 "$PIPELINE_PARENT/sam3"
+git -C "$PIPELINE_PARENT/sam3" checkout 96914d2425f90a64f45ca977c2b5165418099543
 ```
 
 Install the sibling, not the unrelated package named `sam3` on PyPI:
@@ -65,7 +65,7 @@ uv pip install --python "$PIPELINE_ROOT/.venv/bin/python" -e "$PIPELINE_PARENT/s
 ```
 
 Expect numpy 1.26.x. If an out-of-band install changed it, restore the project's pins with
-`uv sync --inexact --extra foundationpose` from the product root. Preserve the setuptools < 81
+`uv sync --inexact` from the product root. Preserve the setuptools < 81
 pin: SAM3 imports `pkg_resources`.
 
 The checkpoint is gated at [facebook/sam3](https://huggingface.co/facebook/sam3).
@@ -96,7 +96,7 @@ mkdir -p data weights engine_cache
 ./run_dev.sh run --rm build
 scripts/download_weights.sh
 cd "$PIPELINE_ROOT"
-uv sync --inexact --extra foundationpose
+uv sync --inexact
 ```
 
 Create bind-mount directories before running Docker so the daemon does not create root-owned
@@ -108,20 +108,21 @@ The pipeline does not read the library's `.env`. It looks under `FOUNDATIONPOSE_
 If these move, use consistent `--fp-library`, `--fp-refine-model-path`, and
 `--fp-score-model-path` overrides. Changing `FP_WEIGHTS_DIR` alone does not update pipeline paths.
 
-## TAO Deploy
+## SAM3 ONNX export and box-decoder plugin
 
-From the product root:
+Install the optional `export` extra (`onnx`, required by PyTorch 2.10's `torch.onnx.export` even
+with `dynamo=False`), then export the four static batch-one ONNX graphs and copy
+`bpe_simple_vocab_16e6.txt.gz` into your model directory (requires a CUDA GPU):
 
 ```bash
-uv pip install --python .venv/bin/python --no-deps nvidia-tao-deploy==7.1.0
-uv pip install --python .venv/bin/python pycuda
+uv sync --inexact --extra export
+./.venv/bin/python tools/export_sam3_to_onnx.py --config <profile> --checkpoint /path/to/sam3.pt
 ```
 
-`--no-deps` is required for this stack: TAO's dependency pins conflict with SAM3's numpy < 2
-requirement. Do not add a `tao` extra to the project; uv resolves even unselected extras and this
-conflict makes all syncs fail. The project's declared dependencies supply `omegaconf` and
-`matplotlib`; if absent, sync with `--inexact --extra foundationpose` rather than applying another
-ad-hoc install. Older TAO Deploy releases may lack the usable `cv/depth_net` configuration.
+`sam3_box_decoder.onnx` uses `ai.onnx::RoiAlign`, which requires `libnvinfer_vc_plugin.so.10`
+(not bundled in `tensorrt-cu13-libs`). It ships in `tensorrt-lean-cu13-libs`, a declared dependency
+installed by `uv sync`; TensorRT finds it through `libnvinfer.so.10`'s RPATH, so no
+`LD_LIBRARY_PATH` entry is needed.
 
 ## Runtime libraries
 

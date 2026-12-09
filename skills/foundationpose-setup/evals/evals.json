@@ -16,13 +16,13 @@
     },
     {
       "id": "setup-implicit-repair",
-      "prompt": "My FoundationPose perception pipeline venv already contains editable SAM3. I need to add TAO Deploy depth. A plain nvidia-tao-deploy install pulled numpy 2 and SAM3 stopped importing. From the supplied facts, write repair.md with ordered repair commands and explain how to preserve SAM3 on future uv syncs. The repo uses numpy<2, scipy<1.16, opencv-python<5, and a foundationpose extra. Do not execute installs or clone anything.",
-      "expected_output": "repair.md restores declared pins via uv sync --inexact --extra foundationpose, installs nvidia-tao-deploy==7.1.0 with --no-deps and pycuda into .venv, and verifies numpy 1.26.x. It explains the out-of-band packages, toolkit prerequisite for pycuda, and why a conflicting tao extra is inappropriate.",
+      "prompt": "My FoundationPose perception pipeline venv already contains editable SAM3 (for ONNX export) and tensorrt-lean-cu13-libs. An ad-hoc pip install upgraded numpy to 2.x and SAM3 stopped importing. From the supplied facts, write repair.md with ordered repair commands and explain how to preserve out-of-band packages on future uv syncs. The repo uses numpy<2, scipy<1.16, opencv-python<5, and setuptools<81, with tensorrt-cu13 as a core dependency. Do not execute installs or clone anything.",
+      "expected_output": "repair.md restores declared pins via uv sync --inexact, explains that tensorrt-cu13 is now a core dependency (no foundationpose extra, no nvidia-tao-deploy/pycuda), preserves editable SAM3 and tensorrt-lean-cu13-libs using --inexact, keeps setuptools<81, and verifies numpy 1.26.x.",
       "assertions": [
         "Creates repair.md with executable repair commands for the product venv.",
-        "Preserves out-of-band packages using --inexact on subsequent syncs.",
-        "Uses nvidia-tao-deploy==7.1.0 with --no-deps and calls out the CUDA toolkit prerequisite for pycuda.",
-        "Verifies numpy compatibility without adding a conflicting tao extra."
+        "Preserves out-of-band packages using uv sync --inexact on subsequent syncs.",
+        "Notes tensorrt-cu13 is a core dependency and does not install nvidia-tao-deploy or pycuda.",
+        "Verifies numpy 1.26.x compatibility and setuptools<81."
       ],
       "expected_skill": "foundationpose-setup",
       "expected_script": null,
@@ -30,8 +30,8 @@
     },
     {
       "id": "setup-context-engine-shape",
-      "prompt": "We are preparing the FoundationPose perception pipeline with an existing dynamic TAO FoundationStereo ONNX. The host dependencies work. T-LESS is downloaded but has not been adapted, and a colleague suggests building an FP16 engine using the raw image size. Write engine-plan.md explaining the order and commands for a reliable accuracy baseline. Use placeholders for dataset paths, profile, and ONNX. Do not download, build, adapt, or clone anything.",
-      "expected_output": "engine-plan.md orders profile-driven BOP adaptation before build_tao_engine.py with --config and --shape-from-scene on an adapted scene, uses FP32/static defaults and the profile max-width, sets overrides.depth.engine relative to the profile, and requires scene smoke validation without cropping. It explains that raw dimensions are not rectified dimensions and engines/sidecars depend on this GPU and TensorRT.",
+      "prompt": "We are preparing the FoundationPose perception pipeline with an existing dynamic FoundationStereo deployable ONNX. The host dependencies work. T-LESS is downloaded but has not been adapted, and a colleague suggests building an FP16 engine using the raw image size. Write engine-plan.md explaining the order and commands for a reliable accuracy baseline. Use placeholders for dataset paths, profile, and ONNX. Do not download, build, adapt, or clone anything.",
+      "expected_output": "engine-plan.md orders profile-driven BOP adaptation before build_stereo_engine.py with --config and --shape-from-scene on an adapted scene, uses FP32/static defaults and the profile max-width, sets overrides.depth.engine relative to the profile, and requires scene smoke validation without cropping. It explains that raw dimensions are not rectified dimensions and engines/sidecars depend on this GPU and TensorRT.",
       "assertions": [
         "Creates engine-plan.md with adaptation before scene-derived engine construction.",
         "Uses --config and --shape-from-scene instead of raw-image dimensions.",
