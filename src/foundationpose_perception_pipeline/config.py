@@ -213,9 +213,38 @@ class GroundTruthSettings:
     rasterizer_near_mm: float
 
 
+def _stereo_model_choice(value: Any) -> str:
+    """Validate `depth.model` against the models the pipeline knows; unset means the default one.
+
+    Imported here rather than at module scope: `inference/models.py` imports this module for
+    ``models_dir``, and the table of names belongs with the file names it maps to.
+    """
+    from foundationpose_perception_pipeline.inference.models import DEFAULT_STEREO_MODEL, STEREO_MODELS
+
+    if value is None:
+        return DEFAULT_STEREO_MODEL
+    if value not in STEREO_MODELS:
+        raise ValueError(f"depth.model must be one of {', '.join(STEREO_MODELS)}, got {value!r}")
+    return str(value)
+
+
+def depth_model_choices() -> tuple[str, ...]:
+    """Values `depth.model` and `--depth-model` accept."""
+    from foundationpose_perception_pipeline.inference.models import STEREO_MODELS
+
+    return tuple(STEREO_MODELS)
+
+
 @dataclass(frozen=True)
 class DepthSettings:
-    """FoundationStereo depth generation: which engine, and how the pair is preprocessed."""
+    """Stereo depth generation: which model and engine, and how the pair is preprocessed."""
+
+    model: str
+    """Which stereo model produces depth: `foundation_stereo` or `fast_foundation_stereo`.
+
+    It names the export looked up under ``models_dir`` when `engine` is unset. The settings
+    below keep `foundation_stereo` in their names and apply to either model.
+    """
 
     foundation_stereo_max_width: int
     foundation_stereo_fixed_height: int | None
@@ -258,7 +287,7 @@ class DepthSettings:
     """TensorRT engine the depth stage runs, through TensorRT, in this process.
 
     Accepts an ONNX source (compiled on demand) or a precompiled engine path.
-    None uses the conventional stereo model under ``models_dir``, with plans in ``engine_cache/``.
+    None uses the export of `model` under ``models_dir``, with plans in ``engine_cache/``.
     """
 
 
@@ -470,6 +499,7 @@ def _algorithm_settings(
             rasterizer_near_mm=float(merged["ground_truth"]["rasterizer_near_mm"]),
         )
         depth = DepthSettings(
+            model=_stereo_model_choice(merged["depth"].get("model")),
             foundation_stereo_max_width=int(merged["depth"]["foundation_stereo_max_width"]),
             foundation_stereo_fixed_height=(
                 int(merged["depth"]["foundation_stereo_fixed_height"])
@@ -783,6 +813,7 @@ DEFAULT_MIN_VISIBLE_FRACTION = float(_DEFAULTS["ground_truth"]["min_visible_frac
 GT_RASTERIZER_NEAR_MM = float(_DEFAULTS["ground_truth"]["rasterizer_near_mm"])
 
 DEFAULT_FS_MAX_WIDTH = int(_DEFAULTS["depth"]["foundation_stereo_max_width"])
+DEFAULT_DEPTH_MODEL = str(_DEFAULTS["depth"].get("model") or "foundation_stereo")
 
 DEFAULT_TOLERANCE_MM = float(_DEFAULTS["validation"]["tolerance_mm"])
 DEFAULT_MIN_WITHIN_5MM = float(_DEFAULTS["validation"]["min_within_5mm"])

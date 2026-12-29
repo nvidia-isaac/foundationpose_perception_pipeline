@@ -175,6 +175,7 @@ Apache-2.0 license. Code and weights are licensed separately for every one of th
 | FoundationPose Inference Library | Apache-2.0, public on [GitHub](https://github.com/nvidia-isaac/foundation-pose-inference-library) | separate Hugging Face artifact — the [model page](https://huggingface.co/nvidia/foundationpose)'s terms, not Apache-2.0 |
 | SAM3 | `LicenseRef-Meta-SAM` (Meta's SAM License, not OSI-approved) | same license; the checkpoint is gated — request access at <https://huggingface.co/facebook/sam3> |
 | FoundationStereo (TAO `deployable_*`) | executed as a TensorRT engine; no source is imported | separate Hugging Face artifact — the [model page](https://huggingface.co/nvidia/c-foundationstereo-s)'s terms |
+| Fast-FoundationStereo (optional, `depth.model: fast_foundation_stereo`) | executed as a TensorRT engine; no source is imported. The upstream research code is under its own research-only license and is not used | separate Hugging Face artifact — the [model page](https://huggingface.co/nvidia/c-fast-foundationstereo)'s terms (NVIDIA Open Model Agreement at the time of writing) |
 
 No upstream SAM3 source code is copied or vendored in this repository: `tools/export_sam3_to_onnx.py`
 invokes the user's separately installed `sam3` checkout with scoped zero-length tracing wrappers.

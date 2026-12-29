@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""TensorRT FoundationStereo Disparity & Depth Processor."""
+"""TensorRT disparity processor for FoundationStereo and Fast-FoundationStereo exports.
+
+The two models share an interface -- the same tensor names, the same ImageNet normalisation, the same
+multiple-of-32 input -- so one processor runs either. Which one is a property of the model file.
+"""
 
 from __future__ import annotations
 
@@ -12,7 +16,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from foundationpose_perception_pipeline.inference.models import STEREO_MODEL, ModelPaths
+from foundationpose_perception_pipeline.inference.models import (
+    ModelPaths,
+    stereo_model_named,
+    stereo_model_stem,
+)
 from foundationpose_perception_pipeline.inference.trt import TRTEngine
 
 DEFAULT_STEREO_MAX_WIDTH: int = 800
@@ -34,7 +42,12 @@ def normalize_for_model(image: np.ndarray) -> np.ndarray:
 # FoundationStereo TensorRT Processor
 # -----------------------------------------------------------------------------
 class FoundationStereoTrtProcessor:
-    """Pure TensorRT FoundationStereo inferencer with deterministic model paths."""
+    """Pure TensorRT stereo inferencer with deterministic model paths.
+
+    `model_path` names the file to run. Without one, `model` names the stereo model
+    (`foundation_stereo` or `fast_foundation_stereo`, see `inference/models.py`) whose export is
+    looked up under `models_dir`.
+    """
 
     def __init__(
         self,
@@ -43,12 +56,16 @@ class FoundationStereoTrtProcessor:
         fixed_height: int | None = None,
         device_id: int = DEFAULT_DEVICE_ID,
         models_dir: Path | str | None = None,
+        model: str | None = None,
     ):
         self.models_dir = ModelPaths.configured(models_dir).root
         self.model_path = (
             Path(model_path).expanduser().resolve() if model_path is not None
-            else ModelPaths(self.models_dir).preferred(STEREO_MODEL)
+            else ModelPaths(self.models_dir).preferred(stereo_model_stem(model))
         )
+        # Which named model this is, for the depth metadata: read off the file, so that an explicit
+        # path is reported as what it is and not as what `model` happened to say.
+        self.model_name = stereo_model_named(self.model_path)
         self.engine_path = self.model_path
         self.engine = None
         self._input_shape = None
@@ -141,12 +158,17 @@ def load_engine(
     fixed_height: int | None = None,
     device_id: int = DEFAULT_DEVICE_ID,
     models_dir: Path | str | None = None,
+    model: str | None = None,
 ) -> FoundationStereoTrtProcessor:
-    """Load or reuse a FoundationStereo TensorRT processor."""
+    """Load or reuse a stereo TensorRT processor.
+
+    `engine_path` wins when given. Otherwise `model` names the stereo model to look up under
+    `models_dir` (default: FoundationStereo).
+    """
     resolved_models_dir = ModelPaths.configured(models_dir).root
     path = (
         Path(engine_path).expanduser().resolve() if engine_path is not None
-        else ModelPaths(resolved_models_dir).preferred(STEREO_MODEL)
+        else ModelPaths(resolved_models_dir).preferred(stereo_model_stem(model))
     )
     for eng in _LOADED_ENGINES:
         if (

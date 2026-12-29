@@ -468,6 +468,54 @@ overrides:
     engine: null
 ```
 
+#### Fast-FoundationStereo instead
+
+`depth.model` chooses the stereo model. The default, `foundation_stereo`, is the export above.
+`fast_foundation_stereo` is [Fast-FoundationStereo](https://huggingface.co/nvidia/c-fast-foundationstereo),
+the same matcher distilled and pruned: a much smaller plan that takes less device memory and runs
+several times faster, with depth that is a little less accurate. It is worth choosing when the GPU
+is shared, or when depth is wanted many times a second; FoundationStereo remains the model this
+pipeline's defaults were tuned and measured with.
+
+Download the dynamic export from the model page into the model directory, under its own name:
+
+```bash
+curl -L -o <models_dir>/c_fast_foundationstereo_bp2_dynbatch_dynhw.onnx \
+  https://huggingface.co/nvidia/c-fast-foundationstereo/resolve/main/onnx/c_fast_foundationstereo_bp2_dynbatch_dynhw.onnx
+```
+
+Then select it in the profile, or for one run:
+
+```yaml
+overrides:
+  depth:
+    model: fast_foundation_stereo
+```
+
+```bash
+python script/run_pipeline.py --config <profile> --dataset <dataset> --depth-model fast_foundation_stereo
+```
+
+Everything above applies unchanged: the two exports take the same rectified pair, the same
+normalisation and the same shapes, and search the same 416 px of disparity, so the first run
+compiles a plan for the padded input shape and `tools/build_stereo_engine.py --model
+fast_foundation_stereo` prebuilds one. A file given with `depth.engine` or
+`--foundation-stereo-model` wins over `depth.model`, whichever model it is.
+
+Three things to know when switching:
+
+- **Cached depth is not regenerated.** A depth directory is reused whatever wrote it. Each
+  scene's `depth/<scene>/metadata.json` records the model (`stereo_model`); pass
+  `--overwrite-depth` on the first run after changing `depth.model`.
+- **The tuning was done with FoundationStereo.** The rerank cutoff in `config/defaults.yaml` was
+  fitted on FoundationStereo depth: re-sweep it before quoting pose figures taken with the other model.
+- **Measure it on your rig.** The one comparison made while adding the option was on a simulated
+  848x480 wrist camera with a 50 mm baseline, 0.3 to 0.5 m from its objects, in FP32 on an RTX 5000
+  Ada: 0.12 s against 0.62 s for the depth stage of a scene, 5.7 GB against 12.1 GB of device
+  memory for a process that holds nothing else, a 71 MB plan against 282 MB, and a median depth
+  error of 2.2 mm against 1.2 mm over the image (rendered ground truth), with the larger
+  differences on a glass cup and a paper cup. Those are that rig's numbers, not the model's.
+
 The shipped default is `../../models`, relative to `config/defaults.yaml`. An overridden
 relative path resolves against the profile that defines it, even when that profile is outside
 this repository. `PERCEPTION_PIPELINE_MODELS_DIR` overrides the YAML value. `--sam3-models-dir` overrides the
@@ -477,6 +525,7 @@ directory for SAM3; the stereo prebuild tool accepts `--models-dir`. There is no
 ```text
 <models_dir>/
   deployable_foundation_stereo_s_dynamic_v2.0.onnx
+  c_fast_foundationstereo_bp2_dynbatch_dynhw.onnx   # only for depth.model: fast_foundation_stereo
   sam3_vision_encoder.onnx
   sam3_text_encoder.onnx
   sam3_mask_decoder.onnx
@@ -812,6 +861,7 @@ not make its published checkpoints Apache-2.0.
 | FoundationPose Inference Library | Apache-2.0, public on [GitHub](https://github.com/nvidia-isaac/foundation-pose-inference-library) | separate Hugging Face artifact — the [model page](https://huggingface.co/nvidia/foundationpose)'s terms, **not** Apache-2.0 |
 | SAM3 | `LicenseRef-Meta-SAM` (Meta's custom SAM License, not OSI-approved) | same license, and the checkpoint is **gated** — request access at <https://huggingface.co/facebook/sam3> |
 | FoundationStereo (TAO `deployable_*`) | executed as a TensorRT engine; no source is imported | separate Hugging Face artifact — the [model page](https://huggingface.co/nvidia/c-foundationstereo-s)'s terms |
+| Fast-FoundationStereo (optional, `depth.model: fast_foundation_stereo`) | executed as a TensorRT engine; no source is imported. The upstream research code is under its own research-only license and is not used | separate Hugging Face artifact — the [model page](https://huggingface.co/nvidia/c-fast-foundationstereo)'s terms (NVIDIA Open Model Agreement at the time of writing) |
 
 Three things to know before shipping anything built on this:
 

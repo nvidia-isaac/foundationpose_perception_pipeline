@@ -575,6 +575,9 @@ def scene_depth(
         "pair_source": pair_source,
         "rectification_rotation_deg": rotation_error,
         "model": str(engine.engine_path),
+        # Which stereo model that file is (`depth.model`), when its name says so. A cached depth
+        # directory is reused whatever wrote it: this is how to tell, before trusting one.
+        "stereo_model": getattr(engine, "model_name", None),
         "providers": ["TensorRT"],
         "model_fixed_hw": list(engine.fixed_hw) if engine.fixed_hw else None,
         "backend": "tensorrt",

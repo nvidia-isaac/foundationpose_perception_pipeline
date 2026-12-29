@@ -64,6 +64,7 @@ from foundationpose_perception_pipeline.config import (
     REPLACE_MID_NMS06_REFINEMENT_POLICY,
     SOFT_GLOBAL_RERANK_POLICY,
     add_config_argument,
+    depth_model_choices,
     rerank_weights_from_formula,
     settings_from_argv,
 )
@@ -167,9 +168,16 @@ def parse_args() -> argparse.Namespace:
         "--foundation-stereo-model",
         type=Path,
         default=settings.depth.engine,
-        help="Depth model. Its path decides which registered backend runs it -- see "
+        help="Depth model file: an ONNX export or a precompiled plan of FoundationStereo or of "
+             "Fast-FoundationStereo. Its path decides which registered backend runs it -- see "
              "--depth-backend, which asserts that choice rather than making it. Defaults to "
-             "depth.engine from the config profile.",
+             "depth.engine from the config profile; unset, --depth-model names the export to use.",
+    )
+    parser.add_argument(
+        "--depth-model",
+        choices=depth_model_choices(),
+        default=settings.depth.model,
+        help="Which stereo model produces depth when no model file is given: foundation_stereo (the TAO deployable FoundationStereo export) or fast_foundation_stereo (nvidia/c-fast-foundationstereo: a much smaller and faster engine, a little less accurate). Its export is looked up under --models-dir. Defaults to depth.model from the config profile. A file passed with --foundation-stereo-model wins over it.",
     )
     parser.add_argument(
         "--min-working-distance-m",

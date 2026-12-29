@@ -42,6 +42,7 @@ sys.path.insert(0, str(PIPELINE_DIR / "src"))
 
 from foundationpose_perception_pipeline.config import (  # noqa: E402
     add_config_argument,
+    depth_model_choices,
     parse_cuda_device_id,
     settings_from_argv,
 )
@@ -98,6 +99,13 @@ def parse_args() -> argparse.Namespace:
         help="TensorRT engine to verify. Defaults to depth.engine from the config profile.",
     )
     parser.add_argument("--models-dir", type=Path, default=settings.models_dir)
+    parser.add_argument(
+        "--model",
+        choices=depth_model_choices(),
+        default=settings.depth.model,
+        help="Without --engine: which stereo model's export under --models-dir to verify "
+             "(foundation_stereo or fast_foundation_stereo). Defaults to the profile's depth.model.",
+    )
     parser.add_argument("--device", default="cuda", help="CUDA device ('cuda' or 'cuda:<id>').")
     parser.add_argument("--shift-px", type=int, default=24, help="Ground-truth disparity of the synthetic pair.")
     return parser.parse_args()
@@ -106,6 +114,13 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     """Load the engine, run one synthetic pair through it, and assert the disparity is right."""
     args = parse_args()
+    if args.engine is None:
+        # No file named: the export of the named model, if it is where the pipeline would look for it.
+        from foundationpose_perception_pipeline.inference.models import ModelPaths, stereo_model_stem
+
+        conventional = ModelPaths.configured(args.models_dir).preferred(stereo_model_stem(args.model))
+        if conventional.exists():
+            args.engine = conventional
     if args.engine is None:
         raise SystemExit(
             "No engine to verify. Build one with tools/build_stereo_engine.py, then pass --engine "

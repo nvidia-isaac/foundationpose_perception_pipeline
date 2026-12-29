@@ -7,9 +7,12 @@ Depth is inference, not evaluation: it is computed from the stereo pair alone an
 FoundationPose consumes. Scoring it against a collected ground-truth map is a separate, optional
 activity that lives in `evaluation/`.
 
-**One backend ships, and it is a registry entry like any other.** `commercial` runs a TAO
-`deployable_*` export as a TensorRT engine through TensorRT, in this environment and this
-process -- see `foundationpose_perception_pipeline.inference.stereo`. A function call, not a process: no
+**One backend ships, and it is a registry entry like any other.** `commercial` runs a stereo
+export as a TensorRT engine through TensorRT, in this environment and this process -- see
+`foundationpose_perception_pipeline.inference.stereo`. Two models run through it, chosen by
+`depth.model`: the TAO `deployable_*` FoundationStereo export, and the Fast-FoundationStereo export
+(`nvidia/c-fast-foundationstereo`), which trades a little accuracy for a much smaller and faster
+engine. They share an interface, so the choice is a file name and nothing else changes. A function call, not a process: no
 interpreter start-up, no torch import, no CUDA context creation per scene, and the depth comes
 back as arrays rather than through a `.npy` round-trip. What it does still re-pay per scene is
 deserializing the engine (~1.4 s), for the reason in `generate_with_engine`.
@@ -236,9 +239,13 @@ def generate_with_engine(
     max_working_distance_m: float | None = None,
     clahe_clip_limit: float | None = None,
     clahe_detail_boost: float = 0.0,
+    stereo_model: str | None = None,
     **_ignored: Any,
 ) -> Path:
     """Depth for one scene, through TensorRT, in this process.
+
+    `model` is a file and wins when given. Without one, `stereo_model` names which stereo model's
+    export to look up under `models_dir` (`depth.model`: FoundationStereo or Fast-FoundationStereo).
 
     Imports are deferred until depth generation is requested.
     """
@@ -259,6 +266,7 @@ def generate_with_engine(
                 fixed_height=fixed_height,
                 device_id=device_id,
                 models_dir=models_dir,
+                model=stereo_model,
             ),
             base_camera=base_camera,
             max_width=max_width,
@@ -286,6 +294,6 @@ register_backend(
         name=COMMERCIAL_BACKEND,
         claims=lambda model: model is None or is_engine(model),
         generate=generate_with_engine,
-        describe="a TensorRT engine built from a TAO deployable export",
+        describe="a TensorRT engine built from a FoundationStereo or Fast-FoundationStereo export",
     )
 )

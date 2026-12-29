@@ -98,7 +98,31 @@ ground_truth:
   rasterizer_near_mm: 1.0
 
 depth:
-  # FoundationStereo depth defaults. 800 px is the rectified width the model sees; it does not
+  # Which stereo model produces depth:
+  #   foundation_stereo        FoundationStereo, the TAO deployable export
+  #                            (NGC nvidia/tao/foundationstereo:deployable_foundation_stereo_s_dynamic_v2.0).
+  #                            The model every default in this file was tuned and measured with.
+  #   fast_foundation_stereo   Fast-FoundationStereo (Hugging Face nvidia/c-fast-foundationstereo,
+  #                            onnx/c_fast_foundationstereo_bp2_dynbatch_dynhw.onnx): the same matcher
+  #                            distilled and pruned. Its plan is a fraction of the size, takes a
+  #                            fraction of the device memory and runs several times faster; its
+  #                            depth is a little less accurate, mostly at object edges and on
+  #                            surfaces with little texture.
+  # It names the export that is looked up under `models_dir` when `engine` below is unset, and
+  # nothing else: both models take the same rectified pair, the same normalisation and the same
+  # shapes, and search the same 416 px of disparity, so every other setting here applies to either
+  # one. (The `foundation_stereo_` prefix of the next two settings is historical.) What does not
+  # transfer is the tuning: the rerank cutoff above was fitted with FoundationStereo depth, so
+  # re-sweep it before quoting figures taken with the other model.
+  #
+  # Choose it for the memory or the time: on a card that also holds a simulator, or SAM3 and
+  # FoundationPose at once, the smaller engine is what lets them stay loaded together. Depth
+  # written by one model is not regenerated when this changes -- a cached depth directory is
+  # reused as it is. Each scene's depth/<scene>/metadata.json says which model wrote it
+  # (`stereo_model`); pass --overwrite-depth after switching.
+  model: foundation_stereo
+
+  # Stereo depth defaults. 800 px is the rectified width the model sees; it does not
   # change the output resolution, which is always the full base-camera size. The useful width is
   # dataset-specific -- it depends on how much of the frame survives rectification -- so treat
   # this as a starting point and re-sweep it on a new rig.
@@ -107,7 +131,7 @@ depth:
   # follow the rectified pair, padded up to a multiple of 32. Paired with the width above: a
   # static plan is built for one HxW, so set both together or neither.
   foundation_stereo_fixed_height: null
-  # TensorRT model for the FoundationStereo stage. Accepts an ONNX source, which is compiled on
+  # TensorRT model for the stereo depth stage. Accepts an ONNX source, which is compiled on
   # demand into the shared plan cache, or a precompiled `.plan`/`.engine`/`.trt`. Unset here on
   # purpose: a plan is machine-specific, so it belongs in a dataset profile's `overrides:` rather
   # than in a committed default.
@@ -126,6 +150,8 @@ depth:
   # bypass fingerprinting and must be replaced manually after re-exporting.
   #
   # Leaving this null and shipping only the ONNX is the supported path; the first run compiles it.
+  # Null means the export of `model` above, by its conventional file name under `models_dir`. A
+  # path set here wins over `model`, whichever of the two models it is.
   # Prebuilding is worth it during development, and takes the shape from a scene rather than a
   # guess:
   #   ./.venv/bin/python tools/build_stereo_engine.py --onnx <deployable>.onnx \

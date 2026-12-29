@@ -134,7 +134,7 @@ pipeline/
       select.py                scoring and the rerank decision
       depth.py                 depth-BACKEND registry + the engine backend
       source.py                depth-SOURCE registry + the predicted source
-      stereo/                  FoundationStereo depth — TensorRT, in this venv
+      stereo/                  Stereo depth (FoundationStereo or Fast-FoundationStereo, `depth.model`) — TensorRT, in this venv
         trt_processor.py         native engine adapter, ImageNet preprocessing, disparity
         rectify.py               pair selection + rectification
         build.py                 stereo shape profiles; delegates to trt_build.py

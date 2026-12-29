@@ -53,6 +53,7 @@ from foundationpose_perception_pipeline.config import (  # noqa: E402
     KEEP_ALL_RERANK_POLICY,
     NO_REFINEMENT_POLICY,
     add_config_argument,
+    depth_model_choices,
     rerank_weights_from_formula,
     settings_from_argv,
 )
@@ -173,6 +174,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--fp-n-hypotheses", type=int, default=64)
     parser.add_argument("--fp-n-refine", type=int, default=3)
     parser.add_argument("--foundation-stereo-model", type=Path, default=settings.depth.engine)
+    parser.add_argument("--depth-model", choices=depth_model_choices(), default=settings.depth.model,
+                        help="Which stereo model produces depth when no model file is given: foundation_stereo (the TAO deployable FoundationStereo export) or fast_foundation_stereo (nvidia/c-fast-foundationstereo: a much smaller and faster engine, a little less accurate). Its export is looked up under --models-dir. Defaults to depth.model from the config profile. A file passed with --foundation-stereo-model wins over it.")
     parser.add_argument("--foundation-stereo-max-width", type=int, default=settings.depth.foundation_stereo_max_width)
     parser.add_argument("--foundation-stereo-fixed-height", type=int, default=settings.depth.foundation_stereo_fixed_height)
     parser.add_argument("--depth-backend", choices=depth_backend_choices(), default="auto")
@@ -251,7 +254,8 @@ def run_inference(args: argparse.Namespace) -> Path:
         depth_backend = resolve_backend(args.foundation_stereo_model, getattr(args, "depth_backend", "auto"))
         print(
             f"depth backend: {depth_backend}"
-            + (f" ({args.foundation_stereo_model})" if args.foundation_stereo_model else ""),
+            + (f" ({args.foundation_stereo_model})" if args.foundation_stereo_model
+               else f" (depth model: {getattr(args, 'depth_model', None) or 'foundation_stereo'})"),
             flush=True,
         )
     # Built once from the CLI; each stage then receives only its own section. Also validated
@@ -509,6 +513,9 @@ def run_inference(args: argparse.Namespace) -> Path:
                 "rerank_formula": inference_config.selection.formula_text(),
                 "confidence_threshold": args.confidence_threshold,
                 "foundation_stereo_model": str(args.foundation_stereo_model) if args.foundation_stereo_model else None,
+                # The named model, which decides the export when no file is given above. What ran is
+                # in each scene's depth metadata.json (`model`, `stereo_model`).
+                "depth_model": getattr(args, "depth_model", None),
                 "foundation_stereo_max_width": args.foundation_stereo_max_width,
                 "foundation_stereo_fixed_height": args.foundation_stereo_fixed_height,
                 "runtime_sec_total": sum(row["runtime_sec"] for row in runtime_rows),

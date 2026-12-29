@@ -25,6 +25,7 @@ from foundationpose_perception_pipeline.config import (
     DEFAULT_RERANK_FORMULA,
     DEFAULT_SAM3_RESOLUTION,
     add_config_argument,
+    depth_model_choices,
     settings_from_argv,
 )
 from foundationpose_perception_pipeline.config import (
@@ -132,6 +133,8 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument("--foundation-stereo-model", type=Path, default=settings.depth.engine)
+    parser.add_argument("--depth-model", choices=depth_model_choices(), default=settings.depth.model,
+                        help="Which stereo model produces depth when no model file is given: foundation_stereo (the TAO deployable FoundationStereo export) or fast_foundation_stereo (nvidia/c-fast-foundationstereo: a much smaller and faster engine, a little less accurate). Its export is looked up under --models-dir. Defaults to depth.model from the config profile. A file passed with --foundation-stereo-model wins over it.")
     parser.add_argument(
         "--depth-backend",
         choices=depth_backend_choices(),
@@ -279,6 +282,7 @@ def run_dataset(args: argparse.Namespace, dataset: str, shared_engine_cache_dir:
             # overnight sweep.
             cmd.extend(["--foundation-stereo-model", str(Path(args.foundation_stereo_model).expanduser().resolve())])
         cmd.extend(["--depth-backend", args.depth_backend])
+        cmd.extend(["--depth-model", args.depth_model])
 
     env = dict(os.environ)
     env["PIPELINE_REPORT_DATE"] = DEFAULT_DATE

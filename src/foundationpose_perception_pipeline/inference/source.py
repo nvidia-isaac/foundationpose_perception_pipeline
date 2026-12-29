@@ -116,6 +116,7 @@ def provide_predicted_depth(
         max_working_distance_m=args.max_working_distance_m,
         clahe_clip_limit=args.clahe_clip_limit,
         clahe_detail_boost=args.clahe_detail_boost,
+        stereo_model=getattr(args, "depth_model", None),
         **backend_options(args),
     )
     return np.load(depth_dir / "depth_m.npy")

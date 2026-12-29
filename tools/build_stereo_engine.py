@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""Build the TensorRT engine for the commercial FoundationStereo model.
+"""Build the TensorRT engine for the stereo depth model: FoundationStereo, or Fast-FoundationStereo.
 
 One-time per machine, per shape, per precision. The engine is not portable across GPU
 architecture or TensorRT version and must not be committed; the filename encodes both so a stale
@@ -23,6 +23,11 @@ The export this pipeline is developed and measured against is NGC model version
 which is the kind to prefer. `../models/` is the sibling directory in README.md's layout; there is
 no FoundationStereo checkout in it and none is needed, since only the built `.engine` is ever
 read.
+
+`--model fast_foundation_stereo` builds the Fast-FoundationStereo export instead
+(`nvidia/c-fast-foundationstereo` on Hugging Face, `onnx/c_fast_foundationstereo_bp2_dynbatch_dynhw.onnx`,
+saved under `../models/`), for a profile that sets `depth.model: fast_foundation_stereo`. Everything
+below applies to both: they take the same input and the same shapes.
 
 `--shape` is the *padded* rectified size the pipeline will feed -- both dimensions a multiple of
 32. It exists for the case where no dataset has arrived yet and the install still has to be
@@ -51,10 +56,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from foundationpose_perception_pipeline.config import (
     add_config_argument,
+    depth_model_choices,
     parse_cuda_device_id,
     settings_from_argv,
 )
-from foundationpose_perception_pipeline.inference.models import STEREO_MODEL, ModelPaths
+from foundationpose_perception_pipeline.inference.models import ModelPaths, stereo_model_stem
 from foundationpose_perception_pipeline.inference.stereo.build import (
     PRECISIONS,
     ShapeProfile,
@@ -119,7 +125,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_config_argument(parser)
     parser.add_argument("--onnx", type=Path, default=None,
-                        help="Stereo ONNX export; defaults to the conventional name under --models-dir.")
+                        help="Stereo ONNX export; defaults to the export of --model under --models-dir.")
+    parser.add_argument("--model", choices=depth_model_choices(), default=settings.depth.model,
+                        help="Which stereo model to build when --onnx is not given. Defaults to the "
+                             "profile's depth.model.")
     parser.add_argument("--shape", type=str, default=None, help="Static input shape as HxW (multiple of 32)")
     parser.add_argument(
         "--shape-from-scene",
@@ -179,7 +188,7 @@ def main() -> None:
         profile = ShapeProfile(parse_shape(args.min), parse_shape(args.opt), parse_shape(args.max))
 
     path = build_engine(
-        args.onnx or ModelPaths.configured(args.models_dir).onnx(STEREO_MODEL),
+        args.onnx or ModelPaths.configured(args.models_dir).onnx(stereo_model_stem(args.model)),
         profile=profile,
         precision=args.precision,
         models_dir=args.models_dir,
